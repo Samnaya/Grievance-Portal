@@ -1,0 +1,64 @@
+# Malayalam translations for India Public Grievance Portal
+# LANGUAGE: Malayalam (ml)
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ml\n"
+
+msgid "Public Grievance Portal"
+msgstr "പൊതു പരാതി പോർട്ടൽ"
+
+msgid "File a Complaint"
+msgstr "പരാതി സമർപ്പിക്കുക"
+
+msgid "My Complaints"
+msgstr "എന്റെ പരാതികൾ"
+
+msgid "Login"
+msgstr "ലോഗിൻ"
+
+msgid "Register"
+msgstr "രജിസ്റ്റർ ചെയ്യുക"
+
+msgid "Logout"
+msgstr "ലോഗൗട്ട്"
+
+msgid "Department Inbox"
+msgstr "വകുപ്പ് ഇൻബോക്സ്"
+
+msgid "Submit"
+msgstr "സമർപ്പിക്കുക"
+
+msgid "Status"
+msgstr "നില"
+
+msgid "Pending"
+msgstr "തീർപ്പുകൽപ്പിക്കാത്തത്"
+
+msgid "Resolved"
+msgstr "പരിഹരിച്ചു"
+
+msgid "Rejected"
+msgstr "നിരസിച്ചു"
+
+msgid "In Progress"
+msgstr "പ്രക്രിയയിൽ"
+
+msgid "Total Complaints"
+msgstr "ആകെ പരാതികൾ"
+
+msgid "Search"
+msgstr "തിരയുക"
+
+msgid "Export to CSV"
+msgstr "CSV ആയി ഡൗൺലോഡ് ചെയ്യുക"
+
+msgid "File a New Complaint"
+msgstr "പുതിയ പരാതി നൽകുക"
+
+msgid "Citizen Registration"
+msgstr "പൗര രജിസ്‌ട്രേഷൻ"
+
+msgid "Evidence Photo (optional, max 5 MB)"
+msgstr "തെളിവ് ഫോട്ടോ (ഐച്ഛികം, പരമാവധി 5 MB)"

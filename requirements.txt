@@ -1,0 +1,29 @@
+# ─────────────────────────────────────────────
+# India Public Grievance Portal — Requirements
+# Install with:  pip install -r requirements.txt
+# ─────────────────────────────────────────────
+
+# Core framework
+Django>=6.0,<6.1
+
+# Image upload & processing (required for evidence photos)
+Pillow>=10.0
+
+# ─── Optional but recommended ────────────────
+
+# Real email via Gmail/SendGrid
+# (already works with Django's built-in smtp backend — no extra package needed)
+
+# PostgreSQL database (for production — SQLite used in development)
+# psycopg2-binary>=2.9
+
+# Environment variable management (recommended for production secrets)
+# python-dotenv>=1.0
+
+# Django debug toolbar (helpful during development)
+# django-debug-toolbar>=4.0
+
+# ─── AI Image Verification ───────────────────
+# Only needed if you use Google Cloud Vision API
+# Alternatively the pure urllib approach in ai_verification.py needs no extra package
+# google-cloud-vision>=3.0

@@ -1,0 +1,64 @@
+# Hindi translations for India Public Grievance Portal
+# LANGUAGE: Hindi (hi)
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: hi\n"
+
+msgid "Public Grievance Portal"
+msgstr "सार्वजनिक शिकायत पोर्टल"
+
+msgid "File a Complaint"
+msgstr "शिकायत दर्ज करें"
+
+msgid "My Complaints"
+msgstr "मेरी शिकायतें"
+
+msgid "Login"
+msgstr "लॉग इन करें"
+
+msgid "Register"
+msgstr "पंजीकरण करें"
+
+msgid "Logout"
+msgstr "लॉग आउट"
+
+msgid "Department Inbox"
+msgstr "विभाग इनबॉक्स"
+
+msgid "Submit"
+msgstr "जमा करें"
+
+msgid "Status"
+msgstr "स्थिति"
+
+msgid "Pending"
+msgstr "लंबित"
+
+msgid "Resolved"
+msgstr "हल किया गया"
+
+msgid "Rejected"
+msgstr "अस्वीकृत"
+
+msgid "In Progress"
+msgstr "प्रगति पर है"
+
+msgid "Total Complaints"
+msgstr "कुल शिकायतें"
+
+msgid "Search"
+msgstr "खोजें"
+
+msgid "Export to CSV"
+msgstr "CSV में निर्यात करें"
+
+msgid "File a New Complaint"
+msgstr "नई शिकायत दर्ज करें"
+
+msgid "Citizen Registration"
+msgstr "नागरिक पंजीकरण"
+
+msgid "Evidence Photo (optional, max 5 MB)"
+msgstr "साक्ष्य फोटो (वैकल्पिक, अधिकतम 5 एमबी)"

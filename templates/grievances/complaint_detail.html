@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Complaint" %} #{{ complaint.id }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  #detail-map { height: 280px; border-radius: 10px; }
+  .timeline { position: relative; padding-left: 2rem; }
+  .timeline::before { content:''; position:absolute; left:.6rem; top:0; bottom:0; width:2px; background:#dee2e6; }
+  .tl-item { position: relative; margin-bottom: 1.5rem; }
+  .tl-dot  { position:absolute; left:-1.65rem; top:.25rem; width:1rem; height:1rem;
+             border-radius:50%; border:2px solid #fff; }
+  .tl-dot-pending    { background:#6c757d; }
+  .tl-dot-routed     { background:#0dcaf0; }
+  .tl-dot-inprogress { background:#ffc107; }
+  .tl-dot-resolved   { background:#198754; }
+  .tl-dot-rejected   { background:#dc3545; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
+      <h2><i class="bi bi-file-text me-2"></i>{% trans "Complaint" %} #{{ complaint.id }}</h2>
+      <div class="subtitle">{{ complaint.category.name }} &bull; {{ complaint.location.district }}, {{ complaint.location.state }}</div>
+    </div>
+    <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline-light btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>{% trans "Back to My Complaints" %}
+    </a>
+  </div>
+</div>
+
+<div class="container pb-5">
+  <div class="row g-4">
+
+    <!-- ── Left Column ── -->
+    <div class="col-lg-8">
+
+      <!-- Status Banner -->
+      <div class="alert d-flex align-items-center gap-3 mb-4 shadow-sm
+        {% if complaint.status == 'RESOLVED' %}alert-success
+        {% elif complaint.status == 'REJECTED' %}alert-danger
+        {% elif complaint.status == 'IN_PROGRESS' %}alert-warning
+        {% else %}alert-info{% endif %}">
+        <span style="font-size:2rem;">
+          {% if complaint.status == 'RESOLVED' %}✅
+          {% elif complaint.status == 'REJECTED' %}❌
+          {% elif complaint.status == 'IN_PROGRESS' %}🔧
+          {% elif complaint.status == 'ROUTED' %}📨
+          {% else %}⏳{% endif %}
+        </span>
+        <div>
+          <div class="fw-bold">{{ complaint.get_status_display }}</div>
+          {% if complaint.official_remarks %}
+          <div class="small mt-1"><strong>{% trans "Official Remarks:" %}</strong> {{ complaint.official_remarks }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Details card -->
+      <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;">
+        <div class="card-body p-4">
+          <h4 class="text-primary fw-bold mb-3">{{ complaint.title }}</h4>
+          <div class="row g-3 mb-3">
+            <div class="col-sm-4">
+              <div class="p-3 rounded" style="background:#f8f9fa;">
+                <div class="small text-muted">{% trans "Category" %}</div>
+                <strong>{{ complaint.category.name }}</strong>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="p-3 rounded" style="background:#f8f9fa;">
+                <div class="small text-muted">{% trans "Department" %}</div>
+                <strong>{{ complaint.assigned_department.name|default:"—" }}</strong>
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="p-3 rounded" style="background:#f8f9fa;">
+                <div class="small text-muted">{% trans "Submitted" %}</div>
+                <strong>{{ complaint.created_at|date:"d M Y" }}</strong>
+              </div>
+            </div>
+          </div>
+          <div class="p-3 rounded border" style="background:#fffbf0;white-space:pre-wrap;">{{ complaint.description }}</div>
+        </div>
+      </div>
+
+      <!-- AI Verdict card -->
+      {% if complaint.evidence %}
+      <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-robot me-2"></i>{% trans "AI Evidence Verification" %}</h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <img src="{{ complaint.evidence.url }}" class="rounded shadow-sm"
+                 style="width:120px;height:90px;object-fit:cover;" alt="Evidence">
+            <div>
+              <div class="mb-2">
+                {% if complaint.ai_verdict == 'PASS' %}
+                  <span class="badge bg-success fs-6"><i class="bi bi-check-circle me-1"></i>{% trans "AI Verified" %}</span>
+                {% elif complaint.ai_verdict == 'FAIL' %}
+                  <span class="badge bg-danger fs-6"><i class="bi bi-x-circle me-1"></i>{% trans "AI Flagged" %}</span>
+                {% elif complaint.ai_verdict == 'REVIEW' %}
+                  <span class="badge bg-warning text-dark fs-6"><i class="bi bi-exclamation-triangle me-1"></i>{% trans "Under Review" %}</span>
+                {% else %}
+                  <span class="badge bg-secondary fs-6">{% trans "Pending Analysis" %}</span>
+                {% endif %}
+                {% if complaint.ai_confidence %}
+                  <small class="text-muted ms-2">{{ complaint.ai_confidence }}% {% trans "confidence" %}</small>
+                {% endif %}
+              </div>
+              {% if complaint.ai_reason %}
+                <div class="small text-muted">{{ complaint.ai_reason }}</div>
+              {% endif %}
+              {% if complaint.ai_override_by %}
+                <div class="small text-muted mt-1">
+                  <i class="bi bi-person-check me-1"></i>
+                  {% trans "Manually overridden by" %} {{ complaint.ai_override_by.username }}:
+                  {{ complaint.ai_override_reason }}
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Voice recording -->
+      {% if complaint.voice_recording %}
+      <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-mic me-2"></i>{% trans "Voice Complaint Recording" %}</h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="d-flex align-items-center gap-3">
+            <span class="fs-3">🎙️</span>
+            <div class="flex-grow-1">
+              <audio controls class="w-100">
+                <source src="{{ complaint.voice_recording.url }}">
+              </audio>
+              <div class="small text-muted mt-1">
+                {% trans "Language:" %} {{ complaint.get_voice_language_display|default:"English" }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- GPS Map -->
+      {% if complaint.has_gps %}
+      <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-geo-alt me-2 text-danger"></i>{% trans "Pinned Location" %}</h6>
+        </div>
+        <div class="card-body p-3">
+          <div id="detail-map"></div>
+          <div class="small text-muted mt-2">
+            <i class="bi bi-pin-map me-1"></i>
+            {{ complaint.gps_latitude|floatformat:6 }}, {{ complaint.gps_longitude|floatformat:6 }}
+            {% if complaint.gps_accuracy %} — ±{{ complaint.gps_accuracy|floatformat:0 }}m accuracy{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+    </div>
+
+    <!-- ── Right Column: Timeline ── -->
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm" style="border-radius:12px;position:sticky;top:80px;">
+        <div class="card-header py-3" style="background:linear-gradient(135deg,#000080,#1a237e);">
+          <h6 class="text-white mb-0"><i class="bi bi-clock-history me-2"></i>{% trans "Status Timeline" %}</h6>
+        </div>
+        <div class="card-body p-4">
+          <div class="timeline">
+
+            <!-- First entry: submission -->
+            <div class="tl-item">
+              <div class="tl-dot tl-dot-pending"></div>
+              <div class="small text-muted">{{ complaint.created_at|date:"d M Y, H:i" }}</div>
+              <div class="fw-semibold">{% trans "Complaint Submitted" %}</div>
+              <div class="small text-muted">{% trans "by you" %}</div>
+            </div>
+
+            {% for log in logs %}
+            <div class="tl-item">
+              <div class="tl-dot
+                {% if log.new_status == 'ROUTED' %}tl-dot-routed
+                {% elif log.new_status == 'IN_PROGRESS' %}tl-dot-inprogress
+                {% elif log.new_status == 'RESOLVED' %}tl-dot-resolved
+                {% elif log.new_status == 'REJECTED' %}tl-dot-rejected
+                {% else %}tl-dot-pending{% endif %}">
+              </div>
+              <div class="small text-muted">{{ log.changed_at|date:"d M Y, H:i" }}</div>
+              <div class="fw-semibold">{{ log.get_new_status_display|default:log.new_status }}</div>
+              {% if log.changed_by %}
+              <div class="small text-muted">{% trans "by" %} {{ log.changed_by.username }}</div>
+              {% endif %}
+              {% if log.remarks %}
+              <div class="small mt-1 p-2 rounded" style="background:#f8f9fa;">{{ log.remarks }}</div>
+              {% endif %}
+            </div>
+            {% empty %}
+            <div class="tl-item">
+              <div class="tl-dot tl-dot-routed"></div>
+              <div class="fw-semibold text-muted small">{% trans "Routed to department — awaiting review" %}</div>
+            </div>
+            {% endfor %}
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if complaint.has_gps %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const map = L.map('detail-map').setView([{{ complaint.gps_latitude }}, {{ complaint.gps_longitude }}], 16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution: '© OpenStreetMap contributors' }).addTo(map);
+  L.marker([{{ complaint.gps_latitude }}, {{ complaint.gps_longitude }}])
+    .addTo(map)
+    .bindPopup('📍 {{ complaint.title|escapejs }}')
+    .openPopup();
+</script>
+{% endif %}
+{% endblock %}

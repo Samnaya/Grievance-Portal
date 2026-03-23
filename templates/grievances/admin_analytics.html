@@ -1,0 +1,241 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Admin Analytics" %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  #admin-map { height: 400px; border-radius: 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
+      <h2><i class="bi bi-bar-chart-line me-2"></i>{% trans "System Analytics" %}</h2>
+      <div class="subtitle">{% trans "Real-time overview across all departments and districts." %}</div>
+    </div>
+    <a href="{% url 'export_csv' %}" class="btn btn-warning fw-bold px-4">
+      <i class="bi bi-download me-2"></i>{% trans "Export CSV" %}
+    </a>
+  </div>
+</div>
+
+<div class="container pb-5">
+
+  <!-- Summary cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="card stat-card stat-card-navy p-4"><div class="fw-bold" style="font-size:2.2rem;">{{ total_complaints }}</div><div class="small opacity-75">{% trans "Total Complaints" %}</div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card stat-card-green p-4"><div class="fw-bold" style="font-size:2.2rem;">{{ resolved_count }}</div><div class="small opacity-75">{% trans "Resolved" %}</div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card stat-card-saffron p-4"><div class="fw-bold" style="font-size:2.2rem;">{{ pending_count }}</div><div class="small opacity-75">{% trans "Pending / Routed" %}</div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card stat-card-red p-4"><div class="fw-bold" style="font-size:2.2rem;">{{ rejected_count }}</div><div class="small opacity-75">{% trans "Rejected" %}</div></div></div>
+  </div>
+
+  <!-- Charts row -->
+  <div class="row g-4 mb-4">
+
+    <!-- District bar chart -->
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-bar-chart me-2 text-danger"></i>{% trans "Complaints by District (Top 14)" %}</h6>
+        </div>
+        <div class="card-body"><canvas id="districtChart" height="220"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Department grouped bar chart -->
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-building me-2 text-primary"></i>{% trans "Department Performance" %}</h6>
+        </div>
+        <div class="card-body"><canvas id="deptChart" height="220"></canvas></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Full Complaint Map -->
+  <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+    <div class="card-header py-3" style="background:linear-gradient(135deg,#c62828,#e53935);">
+      <h5 class="text-white mb-0">
+        <i class="bi bi-map me-2"></i>{% trans "Live Complaint Map — Kerala" %}
+        <span class="badge bg-white text-danger ms-2 small">GPS pinned complaints</span>
+      </h5>
+    </div>
+    <div class="card-body p-2">
+      <div id="admin-map"></div>
+      <div class="d-flex gap-3 flex-wrap p-2 small">
+        <span><span style="background:#0dcaf0;width:12px;height:12px;border-radius:50%;display:inline-block;"></span> {% trans "Routed" %}</span>
+        <span><span style="background:#ffc107;width:12px;height:12px;border-radius:50%;display:inline-block;"></span> {% trans "In Progress" %}</span>
+        <span><span style="background:#198754;width:12px;height:12px;border-radius:50%;display:inline-block;"></span> {% trans "Resolved" %}</span>
+        <span><span style="background:#dc3545;width:12px;height:12px;border-radius:50%;display:inline-block;"></span> {% trans "Rejected" %}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Department Workload Table -->
+  <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+    <div class="card-header py-3" style="background:linear-gradient(135deg,#000080,#1a237e);">
+      <h5 class="text-white mb-0"><i class="bi bi-building me-2"></i>{% trans "Department Workload Tracker" %}</h5>
+    </div>
+    <div class="card-body p-0">
+      {% if department_stats %}
+      <div class="table-responsive">
+        <table class="table table-hover table-portal mb-0 align-middle">
+          <thead>
+            <tr>
+              <th>{% trans "Department" %}</th>
+              <th class="text-center">{% trans "Total" %}</th>
+              <th class="text-center">{% trans "New" %}</th>
+              <th class="text-center">{% trans "In Progress" %}</th>
+              <th class="text-center">{% trans "Resolved" %}</th>
+              <th class="text-center">{% trans "Rejected" %}</th>
+              <th style="min-width:140px;">{% trans "Resolution Rate" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for dept in department_stats %}{% if dept.total > 0 %}
+            <tr>
+              <td><strong>{{ dept.name }}</strong></td>
+              <td class="text-center"><span class="badge bg-secondary rounded-pill">{{ dept.total }}</span></td>
+              <td class="text-center"><span class="badge badge-routed rounded-pill">{{ dept.routed }}</span></td>
+              <td class="text-center"><span class="badge badge-inprogress rounded-pill">{{ dept.in_progress }}</span></td>
+              <td class="text-center"><span class="badge badge-resolved rounded-pill">{{ dept.resolved }}</span></td>
+              <td class="text-center"><span class="badge badge-rejected rounded-pill">{{ dept.rejected }}</span></td>
+              <td>
+                {% widthratio dept.resolved dept.total 100 as rate %}
+                <div class="progress" style="height:8px;border-radius:4px;">
+                  <div class="progress-bar bg-success" style="width:{{ rate }}%"></div>
+                </div>
+                <small class="text-muted">{{ rate }}%</small>
+              </td>
+            </tr>
+            {% endif %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-state"><span class="empty-icon">🏢</span><p>{% trans "No data yet." %}</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Bottom tables -->
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;overflow:hidden;">
+        <div class="card-header py-3" style="background:linear-gradient(135deg,#c62828,#e53935);">
+          <h5 class="text-white mb-0"><i class="bi bi-geo-alt me-2"></i>{% trans "Most Affected Regions" %}</h5>
+        </div>
+        <div class="card-body p-0">
+          {% if location_stats %}
+          <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light"><tr><th>#</th><th>{% trans "District" %}</th><th>{% trans "State" %}</th><th>{% trans "Complaints" %}</th></tr></thead>
+            <tbody>
+              {% for loc in location_stats %}
+              <tr>
+                <td class="text-muted small">{{ forloop.counter }}</td>
+                <td><strong>{{ loc.district }}</strong></td>
+                <td><small class="text-muted">{{ loc.state }}</small></td>
+                <td><span class="badge bg-danger rounded-pill">{{ loc.total_complaints }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}<div class="empty-state py-4"><p class="text-muted small">{% trans "No data yet." %}</p></div>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;overflow:hidden;">
+        <div class="card-header py-3" style="background:linear-gradient(135deg,#e65100,#ff6600);">
+          <h5 class="text-white mb-0"><i class="bi bi-exclamation-circle me-2"></i>{% trans "Most Frequent Issues" %}</h5>
+        </div>
+        <div class="card-body p-0">
+          {% if category_stats %}
+          <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light"><tr><th>#</th><th>{% trans "Issue" %}</th><th>{% trans "Dept" %}</th><th>{% trans "Count" %}</th></tr></thead>
+            <tbody>
+              {% for cat in category_stats %}
+              <tr>
+                <td class="text-muted small">{{ forloop.counter }}</td>
+                <td><strong>{{ cat.name }}</strong></td>
+                <td><small class="text-muted">{{ cat.department.name }}</small></td>
+                <td><span class="badge bg-warning text-dark rounded-pill">{{ cat.total_complaints }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}<div class="empty-state py-4"><p class="text-muted small">{% trans "No data yet." %}</p></div>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── District Chart ──────────────────────────────────────────
+const districtData = {{ district_chart|safe }};
+if (districtData.length) {
+  new Chart(document.getElementById('districtChart'), {
+    type: 'bar',
+    data: {
+      labels: districtData.map(d => d.district),
+      datasets: [{ label: '{% trans "Complaints" %}', data: districtData.map(d => d.total),
+        backgroundColor: '#dc3545', borderRadius: 6 }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+  });
+}
+
+// ── Department Chart ────────────────────────────────────────
+const deptData = {{ dept_chart|safe }};
+if (deptData.length) {
+  new Chart(document.getElementById('deptChart'), {
+    type: 'bar',
+    data: {
+      labels: deptData.map(d => d.name.split(' ').slice(0,2).join(' ')),
+      datasets: [
+        { label: '{% trans "In Progress" %}', data: deptData.map(d => d.in_progress), backgroundColor: '#ffc107', borderRadius: 4 },
+        { label: '{% trans "Resolved" %}',    data: deptData.map(d => d.resolved),    backgroundColor: '#198754', borderRadius: 4 },
+        { label: '{% trans "Rejected" %}',    data: deptData.map(d => d.rejected),    backgroundColor: '#dc3545', borderRadius: 4 },
+      ]
+    },
+    options: { responsive: true, scales: { x: { stacked: false }, y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+  });
+}
+
+// ── Admin Map ───────────────────────────────────────────────
+const allComplaints = {{ all_map|safe }};
+const adminMap = L.map('admin-map').setView([10.8505, 76.2711], 7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { attribution: '© OpenStreetMap contributors' }).addTo(adminMap);
+
+const colors = { PENDING:'#6c757d', ROUTED:'#0dcaf0', IN_PROGRESS:'#ffc107', RESOLVED:'#198754', REJECTED:'#dc3545' };
+
+allComplaints.forEach(c => {
+  L.circleMarker([c.gps_latitude, c.gps_longitude], {
+    radius: 9, fillColor: colors[c.status] || '#6c757d',
+    color: '#fff', weight: 2, opacity: 1, fillOpacity: 0.85
+  }).addTo(adminMap)
+    .bindPopup(`<strong>#${c.id}</strong><br>${c.title}<br>
+      <small>${c['assigned_department__name'] || ''}</small><br>
+      <span style="color:${colors[c.status]}">● ${c.status}</span>`);
+});
+
+if (!allComplaints.length) {
+  document.getElementById('admin-map').innerHTML =
+    '<div class="d-flex align-items-center justify-content-center h-100 text-muted"><div class="text-center"><div style="font-size:3rem;">🗺️</div><p class="mt-2">{% trans "No GPS-pinned complaints yet. Citizens need to enable location when filing." %}</p></div></div>';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Department Inbox" %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  #dept-map { height: 320px; border-radius: 10px; }
+  .ai-badge-pass   { background:#198754; color:#fff; }
+  .ai-badge-fail   { background:#dc3545; color:#fff; }
+  .ai-badge-review { background:#ffc107; color:#000; }
+  .ai-badge-pending{ background:#6c757d; color:#fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container">
+    <h2><i class="bi bi-inbox me-2"></i>{{ user.department.name }} — {% trans "Inbox" %}</h2>
+    <div class="subtitle">{% trans "Review complaints and monitor district hotspots." %}</div>
+  </div>
+</div>
+
+<div class="container pb-5">
+
+  <!-- Summary cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2"><div class="card stat-card stat-card-navy text-center p-3"><div class="fw-bold fs-3">{{ summary.total }}</div><div class="small opacity-75">{% trans "Total" %}</div></div></div>
+    <div class="col-6 col-md-2"><div class="card stat-card text-center p-3" style="background:linear-gradient(135deg,#0277bd,#0288d1);color:#fff;"><div class="fw-bold fs-3">{{ summary.routed }}</div><div class="small opacity-75">{% trans "New" %}</div></div></div>
+    <div class="col-6 col-md-2"><div class="card stat-card stat-card-saffron text-center p-3"><div class="fw-bold fs-3">{{ summary.in_progress }}</div><div class="small opacity-75">{% trans "In Progress" %}</div></div></div>
+    <div class="col-6 col-md-2"><div class="card stat-card stat-card-green text-center p-3"><div class="fw-bold fs-3">{{ summary.resolved }}</div><div class="small opacity-75">{% trans "Resolved" %}</div></div></div>
+    <div class="col-6 col-md-2"><div class="card stat-card text-center p-3" style="background:linear-gradient(135deg,#ffc107,#ffca2c);color:#000;"><div class="fw-bold fs-3">{{ summary.ai_review }}</div><div class="small opacity-75">{% trans "AI Review" %}</div></div></div>
+    <div class="col-6 col-md-2"><div class="card stat-card stat-card-red text-center p-3"><div class="fw-bold fs-3">{{ summary.ai_flagged }}</div><div class="small opacity-75">{% trans "AI Flagged" %}</div></div></div>
+  </div>
+
+  <!-- Charts + Map row -->
+  <div class="row g-4 mb-4">
+
+    <!-- District bar chart -->
+    <div class="col-lg-5">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-bar-chart me-2 text-primary"></i>{% trans "Complaints by District" %}</h6>
+        </div>
+        <div class="card-body">
+          <canvas id="districtChart" height="200"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dept map -->
+    <div class="col-lg-7">
+      <div class="card border-0 shadow-sm h-100" style="border-radius:12px;overflow:hidden;">
+        <div class="card-header bg-white border-bottom py-3">
+          <h6 class="mb-0 fw-bold"><i class="bi bi-geo-alt me-2 text-danger"></i>{% trans "Complaint Location Map" %} <span class="badge bg-secondary ms-1">GPS pinned only</span></h6>
+        </div>
+        <div class="card-body p-2">
+          <div id="dept-map"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Search & Filter -->
+  <div class="search-card">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-4">
+        <label class="form-label mb-1 small fw-semibold">{% trans "Search" %}</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" name="q" class="form-control"
+                 placeholder="{% trans 'ID, title, or citizen…' %}" value="{{ query }}">
+        </div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1 small fw-semibold">{% trans "Status" %}</label>
+        <select name="status" class="form-select">
+          <option value="">{% trans "All Statuses" %}</option>
+          {% for v, l in status_choices %}<option value="{{ v }}" {% if v == status_filter %}selected{% endif %}>{{ l }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1 small fw-semibold">{% trans "AI Verdict" %}</label>
+        <select name="ai" class="form-select">
+          <option value="">{% trans "All" %}</option>
+          <option value="PASS"   {% if ai_filter == 'PASS'   %}selected{% endif %}>✅ {% trans "AI Verified" %}</option>
+          <option value="REVIEW" {% if ai_filter == 'REVIEW' %}selected{% endif %}>⚠️ {% trans "Needs Review" %}</option>
+          <option value="FAIL"   {% if ai_filter == 'FAIL'   %}selected{% endif %}>❌ {% trans "AI Flagged" %}</option>
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-filter me-1"></i>{% trans "Apply" %}</button>
+        {% if query or status_filter or ai_filter %}<a href="{% url 'department_dashboard' %}" class="btn btn-outline-secondary ms-1">{% trans "Clear" %}</a>{% endif %}
+      </div>
+    </form>
+  </div>
+
+  <!-- Table -->
+  <div class="card border-0 shadow-sm" style="border-radius:12px;overflow:hidden;">
+    <div class="card-body p-0">
+      {% if complaints %}
+      <div class="table-responsive">
+        <table class="table table-hover table-portal mb-0 align-middle">
+          <thead>
+            <tr>
+              <th>#ID</th><th>{% trans "Date" %}</th><th>{% trans "Issue" %}</th>
+              <th>{% trans "Location" %}</th><th>{% trans "AI" %}</th>
+              <th>{% trans "GPS" %}</th><th>{% trans "Status" %}</th><th>{% trans "Action" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in complaints %}
+            <tr>
+              <td><span class="badge bg-secondary">#{{ c.id }}</span></td>
+              <td><small class="text-muted">{{ c.created_at|date:"d M Y" }}</small></td>
+              <td>
+                <strong class="d-block">{{ c.title }}</strong>
+                <small class="text-muted">{{ c.category.name }}</small>
+              </td>
+              <td><small>{{ c.location.district }}, {{ c.location.pincode }}</small></td>
+              <td>
+                <span class="badge
+                  {% if c.ai_verdict == 'PASS' %}ai-badge-pass
+                  {% elif c.ai_verdict == 'FAIL' %}ai-badge-fail
+                  {% elif c.ai_verdict == 'REVIEW' %}ai-badge-review
+                  {% else %}ai-badge-pending{% endif %}
+                  rounded-pill small">
+                  {% if c.ai_verdict == 'PASS' %}✅{% elif c.ai_verdict == 'FAIL' %}❌{% elif c.ai_verdict == 'REVIEW' %}⚠️{% else %}—{% endif %}
+                  {{ c.ai_verdict }}
+                </span>
+              </td>
+              <td>
+                {% if c.gps_latitude %}
+                  <span class="badge bg-danger rounded-pill"><i class="bi bi-geo-alt-fill"></i> GPS</span>
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if c.status == 'PENDING' %}<span class="badge badge-pending">{% trans "Pending" %}</span>
+                {% elif c.status == 'ROUTED' %}<span class="badge badge-routed">{% trans "New" %}</span>
+                {% elif c.status == 'IN_PROGRESS' %}<span class="badge badge-inprogress">{% trans "In Progress" %}</span>
+                {% elif c.status == 'RESOLVED' %}<span class="badge badge-resolved">{% trans "Resolved" %}</span>
+                {% elif c.status == 'REJECTED' %}<span class="badge badge-rejected">{% trans "Rejected" %}</span>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{% url 'update_complaint' c.id %}" class="btn btn-sm btn-primary">
+                  <i class="bi bi-pencil-square me-1"></i>{% trans "Review" %}
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.has_other_pages %}
+      <div class="d-flex justify-content-center py-3">
+        <nav><ul class="pagination pagination-sm mb-0">
+          {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status_filter }}&ai={{ ai_filter }}">‹</a></li>{% endif %}
+          {% for num in page_obj.paginator.page_range %}<li class="page-item {% if num == page_obj.number %}active{% endif %}"><a class="page-link" href="?page={{ num }}&q={{ query }}&status={{ status_filter }}&ai={{ ai_filter }}">{{ num }}</a></li>{% endfor %}
+          {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status_filter }}&ai={{ ai_filter }}">›</a></li>{% endif %}
+        </ul></nav>
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">🎉</span>
+        <h5>{% trans "All clear!" %}</h5>
+        <p>{% trans "No complaints match your current filters." %}</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── District Bar Chart ──────────────────────────────────────
+const districtData = {{ district_data|safe }};
+if (districtData.length) {
+  new Chart(document.getElementById('districtChart'), {
+    type: 'bar',
+    data: {
+      labels: districtData.map(d => d.location__district),
+      datasets: [{
+        label: '{% trans "Complaints" %}',
+        data: districtData.map(d => d.total),
+        backgroundColor: districtData.map((_, i) =>
+          ['#FF6600','#000080','#138808','#dc3545','#0dcaf0','#ffc107',
+           '#6f42c1','#20c997','#fd7e14','#6c757d'][i % 10]
+        ),
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+    }
+  });
+} else {
+  document.getElementById('districtChart').parentElement.innerHTML =
+    '<div class="empty-state py-3"><span class="empty-icon" style="font-size:2rem;">📊</span><p class="text-muted small">{% trans "No data yet." %}</p></div>';
+}
+
+// ── Department Map ──────────────────────────────────────────
+const mapComplaints = {{ map_complaints|safe }};
+const deptMap = L.map('dept-map').setView([10.8505, 76.2711], 7); // Kerala centre
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { attribution: '© OpenStreetMap' }).addTo(deptMap);
+
+const statusColors = {
+  PENDING:'#6c757d', ROUTED:'#0dcaf0', IN_PROGRESS:'#ffc107',
+  RESOLVED:'#198754', REJECTED:'#dc3545'
+};
+
+mapComplaints.forEach(c => {
+  const color = statusColors[c.status] || '#6c757d';
+  L.circleMarker([c.gps_latitude, c.gps_longitude], {
+    radius: 8, fillColor: color, color: '#fff',
+    weight: 2, opacity: 1, fillOpacity: 0.85
+  }).addTo(deptMap)
+    .bindPopup(`<strong>#${c.id}</strong><br>${c.title}<br>
+      <span style="color:${color}">● ${c.status}</span><br>
+      <small>${c['category__name']}</small>`);
+});
+
+if (!mapComplaints.length) {
+  document.getElementById('dept-map').innerHTML =
+    '<div class="d-flex align-items-center justify-content-center h-100 text-muted"><div class="text-center"><div style="font-size:2.5rem;">🗺️</div><p class="mt-2 small">{% trans "No GPS-pinned complaints yet." %}</p></div></div>';
+}
+</script>
+{% endblock %}

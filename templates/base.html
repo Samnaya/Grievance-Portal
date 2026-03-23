@@ -1,0 +1,231 @@
+{% load i18n %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{% trans "India Public Grievance Portal" %}{% endblock %}</title>
+
+    <!-- Bootstrap 5.3 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <style>
+        :root {
+            --portal-saffron: #FF6600;
+            --portal-green:   #138808;
+            --portal-navy:    #000080;
+            --portal-light:   #F8F9FA;
+        }
+
+        body { background: #f0f2f5; font-family: 'Segoe UI', system-ui, sans-serif; }
+
+        /* ── Top tricolour bar ── */
+        .tricolour-bar {
+            height: 4px;
+            background: linear-gradient(to right,
+                var(--portal-saffron) 33.33%,
+                #FFFFFF 33.33% 66.66%,
+                var(--portal-green) 66.66%);
+        }
+
+        /* ── Navbar ── */
+        .navbar-portal {
+            background: linear-gradient(135deg, var(--portal-navy) 0%, #1a237e 100%);
+            box-shadow: 0 2px 8px rgba(0,0,0,.25);
+        }
+        .navbar-portal .navbar-brand {
+            font-weight: 700;
+            font-size: 1.2rem;
+            letter-spacing: .3px;
+        }
+        .navbar-portal .nav-link { color: rgba(255,255,255,.85) !important; }
+        .navbar-portal .nav-link:hover { color: #fff !important; }
+
+        /* ── Role badge in navbar ── */
+        .role-badge-citizen  { background: #28a745; }
+        .role-badge-official { background: var(--portal-saffron); color: #000 !important; }
+        .role-badge-admin    { background: var(--portal-navy); border: 1px solid #fff; }
+
+        /* ── Page header strip ── */
+        .page-header {
+            background: linear-gradient(135deg, var(--portal-navy) 0%, #283593 100%);
+            color: #fff;
+            padding: 1.5rem 0;
+            margin-bottom: 2rem;
+            border-bottom: 3px solid var(--portal-saffron);
+        }
+        .page-header h1, .page-header h2 { font-weight: 700; margin: 0; }
+        .page-header .subtitle { opacity: .75; font-size: .95rem; margin-top: .25rem; }
+
+        /* ── Status badges ── */
+        .badge-pending    { background-color: #6c757d; }
+        .badge-routed     { background-color: #0dcaf0; color: #000; }
+        .badge-inprogress { background-color: #ffc107; color: #000; }
+        .badge-resolved   { background-color: #198754; }
+        .badge-rejected   { background-color: #dc3545; }
+
+        /* ── Cards ── */
+        .stat-card { border: none; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+        .stat-card .stat-icon { font-size: 2.5rem; opacity: .15; }
+        .stat-card-saffron { background: linear-gradient(135deg,#ff6600,#ff8c42); color:#fff; }
+        .stat-card-green   { background: linear-gradient(135deg,#138808,#27ae60); color:#fff; }
+        .stat-card-navy    { background: linear-gradient(135deg,#000080,#1a237e); color:#fff; }
+        .stat-card-red     { background: linear-gradient(135deg,#c62828,#e53935); color:#fff; }
+
+        /* ── Tables ── */
+        .table-portal thead { background: linear-gradient(135deg, #1a237e, #283593); color: #fff; }
+        .table-portal tbody tr:hover { background: #eef1fb; }
+
+        /* ── Empty state ── */
+        .empty-state { text-align: center; padding: 4rem 1rem; color: #6c757d; }
+        .empty-state .empty-icon { font-size: 4rem; opacity: .3; display: block; margin-bottom: 1rem; }
+
+        /* ── Footer ── */
+        footer { background: var(--portal-navy); color: rgba(255,255,255,.7); font-size: .82rem; }
+        footer a { color: rgba(255,255,255,.7); }
+
+        /* ── Misc ── */
+        .form-label { font-weight: 600; font-size: .875rem; }
+        .btn-saffron { background: var(--portal-saffron); color: #fff; border: none; }
+        .btn-saffron:hover { background: #e05500; color: #fff; }
+        .search-card { background: #fff; border-radius: 10px; padding: 1rem 1.25rem;
+                       box-shadow: 0 1px 6px rgba(0,0,0,.07); margin-bottom: 1.5rem; }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- Tricolour accent bar -->
+<div class="tricolour-bar"></div>
+
+<!-- ── Navbar ── -->
+<nav class="navbar navbar-expand-lg navbar-portal py-2">
+  <div class="container">
+    <a class="navbar-brand text-white d-flex align-items-center gap-2" href="{% url 'home' %}">
+      <span style="font-size:1.5rem;"></span>
+      <span>{% trans "Public Grievance Portal" %}</span>
+      <span class="badge bg-warning text-dark ms-1" style="font-size:.65rem;">BETA</span>
+    </a>
+
+    <button class="navbar-toggler border-light" type="button"
+            data-bs-toggle="collapse" data-bs-target="#navbarMain">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="navbarMain">
+      <ul class="navbar-nav me-auto">
+        {% if user.is_authenticated %}
+          {% if user.role == 'CITIZEN' %}
+            <li class="nav-item"><a class="nav-link" href="{% url 'citizen_dashboard' %}"><i class="bi bi-grid me-1"></i>{% trans "My Complaints" %}</a></li>
+            <li class="nav-item"><a class="nav-link" href="{% url 'submit_complaint' %}"><i class="bi bi-plus-circle me-1"></i>{% trans "File Complaint" %}</a></li>
+          {% elif user.role == 'OFFICIAL' %}
+            <li class="nav-item"><a class="nav-link" href="{% url 'department_dashboard' %}"><i class="bi bi-inbox me-1"></i>{% trans "Department Inbox" %}</a></li>
+          {% elif user.role == 'ADMIN' or user.is_superuser %}
+            <li class="nav-item"><a class="nav-link" href="{% url 'admin_analytics' %}"><i class="bi bi-bar-chart me-1"></i>{% trans "Analytics" %}</a></li>
+            <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}"><i class="bi bi-gear me-1"></i>{% trans "Admin Panel" %}</a></li>
+          {% endif %}
+        {% endif %}
+      </ul>
+
+      <div class="d-flex align-items-center gap-2">
+        <!-- Language Switcher -->
+        <form action="{% url 'set_language' %}" method="post" class="d-flex align-items-center">
+          {% csrf_token %}
+          <input name="next" type="hidden" value="{{ request.path }}">
+          <select name="language" class="form-select form-select-sm bg-transparent text-white border-secondary"
+                  style="width:auto;" onchange="this.form.submit()">
+            {% get_current_language as CURRENT_LANGUAGE %}
+            {% get_available_languages as LANGUAGES %}
+            {% for lang_code, lang_name in LANGUAGES %}
+              <option value="{{ lang_code }}" {% if lang_code == CURRENT_LANGUAGE %}selected{% endif %}
+                      style="color:#000;">{{ lang_name }}</option>
+            {% endfor %}
+          </select>
+        </form>
+
+        {% if user.is_authenticated %}
+          <a href="{% url 'profile' %}" class="badge rounded-pill text-decoration-none
+            {% if user.role == 'CITIZEN' %}role-badge-citizen
+            {% elif user.role == 'OFFICIAL' %}role-badge-official
+            {% else %}role-badge-admin{% endif %}
+            px-2 py-1">
+            <i class="bi bi-person-fill me-1"></i>{{ user.username }}
+          </a>
+          <form method="post" action="{% url 'logout' %}" class="mb-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-light btn-sm">
+              <i class="bi bi-box-arrow-right me-1"></i>{% trans "Logout" %}
+            </button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-box-arrow-in-right me-1"></i>{% trans "Login" %}
+          </a>
+          <a href="{% url 'register' %}" class="btn btn-sm btn-saffron">
+            <i class="bi bi-person-plus me-1"></i>{% trans "Register" %}
+          </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Flash Messages ── -->
+{% if messages %}
+<div class="container mt-3">
+  {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show d-flex align-items-center gap-2 shadow-sm" role="alert">
+      {% if message.tags == 'success' %}<i class="bi bi-check-circle-fill text-success fs-5"></i>
+      {% elif message.tags == 'error' %}<i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+      {% elif message.tags == 'warning' %}<i class="bi bi-exclamation-circle-fill text-warning fs-5"></i>
+      {% else %}<i class="bi bi-info-circle-fill text-info fs-5"></i>{% endif %}
+      <span>{{ message }}</span>
+      <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- ── Page Content ── -->
+{% block content %}{% endblock %}
+
+<!-- ── Footer ── -->
+<footer class="mt-5 py-4">
+  <div class="container">
+    <div class="row align-items-center">
+      <div class="col-md-6 text-center text-md-start">
+        <strong class="text-white">🇮🇳 {% trans "Public Grievance Portal" %}</strong>
+        &nbsp;|&nbsp; {% trans "Government of India" %}
+      </div>
+      <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
+        {% trans "Toll-Free Helpline:" %} <strong class="text-white">1800-XXX-XXXX</strong>
+        &nbsp;&bull;&nbsp;
+        <a href="#">{% trans "Privacy Policy" %}</a>
+        &nbsp;&bull;&nbsp;
+        <a href="#">{% trans "Terms of Use" %}</a>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Loading-spinner helper -->
+<script>
+document.querySelectorAll('form[data-loading]').forEach(function(form) {
+    form.addEventListener('submit', function() {
+        var btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>' + btn.textContent.trim();
+        }
+    });
+});
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

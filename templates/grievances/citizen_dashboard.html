@@ -1,0 +1,149 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "My Complaints" %} – {% trans "India Grievance Portal" %}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="container d-flex justify-content-between align-items-center flex-wrap gap-3">
+    <div>
+      <h2><i class="bi bi-grid me-2"></i>{% trans "My Complaints" %}</h2>
+      <div class="subtitle">{% trans "Track all your submitted grievances." %}</div>
+    </div>
+    <a href="{% url 'submit_complaint' %}" class="btn btn-warning fw-bold px-4">
+      <i class="bi bi-plus-circle me-2"></i>{% trans "New Complaint" %}
+    </a>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Search & Filter bar -->
+  <div class="search-card">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label mb-1 small fw-semibold">{% trans "Search" %}</label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" name="q" class="form-control" placeholder="{% trans 'Search by title or ID…' %}" value="{{ query }}">
+        </div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1 small fw-semibold">{% trans "Filter by Status" %}</label>
+        <select name="status" class="form-select">
+          <option value="">{% trans "All Statuses" %}</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if value == status_filter %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-filter me-1"></i>{% trans "Apply" %}</button>
+        {% if query or status_filter %}
+          <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline-secondary ms-1">{% trans "Clear" %}</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  <!-- Results summary -->
+  {% if query or status_filter %}
+  <p class="text-muted small mb-3">
+    {% blocktrans with count=total_count %}Showing {{ count }} result(s).{% endblocktrans %}
+  </p>
+  {% endif %}
+
+  <!-- Complaints Table -->
+  <div class="card border-0 shadow-sm" style="border-radius:12px;overflow:hidden;">
+    <div class="card-body p-0">
+      {% if complaints %}
+      <div class="table-responsive">
+        <table class="table table-hover table-portal mb-0 align-middle">
+          <thead>
+            <tr>
+              <th>#ID</th>
+              <th>{% trans "Title" %}</th>
+              <th>{% trans "Category" %}</th>
+              <th>{% trans "Department" %}</th>
+              <th>{% trans "Status" %}</th>
+              <th>{% trans "Submitted" %}</th>
+              <th>{% trans "Remarks" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in complaints %}
+            <tr>
+              <td><span class="badge bg-secondary">#{{ c.id }}</span></td>
+              <td><a href="{% url 'complaint_detail' c.id %}" class="fw-semibold text-decoration-none">{{ c.title }}</a></td>
+              <td><small class="text-muted">{{ c.category.name }}</small></td>
+              <td>{{ c.assigned_department.name|default:"—" }}</td>
+              <td>
+                {% if c.status == 'PENDING' %}<span class="badge badge-pending">{% trans "Pending" %}</span>
+                {% elif c.status == 'ROUTED' %}<span class="badge badge-routed">{% trans "Routed" %}</span>
+                {% elif c.status == 'IN_PROGRESS' %}<span class="badge badge-inprogress">{% trans "In Progress" %}</span>
+                {% elif c.status == 'RESOLVED' %}<span class="badge badge-resolved">✅ {% trans "Resolved" %}</span>
+                {% elif c.status == 'REJECTED' %}<span class="badge badge-rejected">❌ {% trans "Rejected" %}</span>
+                {% endif %}
+              </td>
+              <td><small>{{ c.created_at|date:"d M Y" }}</small></td>
+              <td>
+                {% if c.official_remarks %}
+                  <button class="btn btn-sm btn-outline-info" data-bs-toggle="tooltip"
+                          title="{{ c.official_remarks }}">
+                    <i class="bi bi-chat-text"></i>
+                  </button>
+                {% else %}
+                  <span class="text-muted small">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      {% if page_obj.has_other_pages %}
+      <div class="d-flex justify-content-center py-3">
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+              <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status_filter }}">‹</a></li>
+            {% endif %}
+            {% for num in page_obj.paginator.page_range %}
+              <li class="page-item {% if num == page_obj.number %}active{% endif %}">
+                <a class="page-link" href="?page={{ num }}&q={{ query }}&status={{ status_filter }}">{{ num }}</a>
+              </li>
+            {% endfor %}
+            {% if page_obj.has_next %}
+              <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status_filter }}">›</a></li>
+            {% endif %}
+          </ul>
+        </nav>
+      </div>
+      {% endif %}
+
+      {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">📋</span>
+        <h5>{% trans "No complaints yet" %}</h5>
+        <p>{% trans "You haven't filed any complaints. Use the button above to report an issue." %}</p>
+        <a href="{% url 'submit_complaint' %}" class="btn btn-success mt-2">
+          <i class="bi bi-plus-circle me-1"></i>{% trans "File Your First Complaint" %}
+        </a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Enable Bootstrap tooltips
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el =>
+    new bootstrap.Tooltip(el)
+  );
+</script>
+{% endblock %}

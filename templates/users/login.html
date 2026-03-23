@@ -1,0 +1,91 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Login" %} – {% trans "India Grievance Portal" %}{% endblock %}
+
+{% block content %}
+<div class="min-vh-75 d-flex align-items-center py-5" style="background:linear-gradient(135deg,#f0f2f5,#e8eaf6);">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-5 col-lg-4">
+
+        <div class="text-center mb-4">
+          <div style="font-size:3rem;"></div>
+          <h4 class="fw-bold mt-2">{% trans "Public Grievance Portal" %}</h4>
+          <p class="text-muted small">{% trans "Sign in to your account" %}</p>
+        </div>
+
+        <div class="card border-0 shadow-lg" style="border-radius:16px;overflow:hidden;">
+          <div class="card-header py-3 text-center" style="background:linear-gradient(135deg,#000080,#1a237e);">
+            <h5 class="text-white mb-0">
+              <i class="bi bi-box-arrow-in-right me-2"></i>{% trans "Login" %}
+            </h5>
+          </div>
+          <div class="card-body p-4">
+            <form method="post" data-loading>
+              {% csrf_token %}
+
+              {% for field in form %}
+              <div class="mb-3">
+                <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                <div class="input-group">
+                  <span class="input-group-text text-muted">
+                    {% if field.name == 'username' %}<i class="bi bi-person"></i>
+                    {% else %}<i class="bi bi-lock"></i>{% endif %}
+                  </span>
+                  {% if field.name == 'username' %}
+                    <input type="text" name="{{ field.html_name }}"
+                           class="form-control {% if field.errors %}is-invalid{% endif %}"
+                           id="{{ field.id_for_label }}"
+                           placeholder="{% trans 'Enter your username' %}"
+                           autofocus>
+                  {% else %}
+                    <input type="password" name="{{ field.html_name }}"
+                           class="form-control {% if field.errors %}is-invalid{% endif %}"
+                           id="{{ field.id_for_label }}"
+                           placeholder="{% trans 'Enter your password' %}">
+                  {% endif %}
+                  {% if field.errors %}
+                    <div class="invalid-feedback">{{ field.errors|join:", " }}</div>
+                  {% endif %}
+                </div>
+              </div>
+              {% endfor %}
+
+              {% if form.non_field_errors %}
+              <div class="alert alert-danger py-2 small">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                {{ form.non_field_errors|join:" " }}
+              </div>
+              {% endif %}
+
+              <button type="submit" class="btn btn-primary w-100 py-2 fw-bold mt-2">
+                <i class="bi bi-box-arrow-in-right me-2"></i>{% trans "Sign In" %}
+              </button>
+            </form>
+
+            <div class="text-center mt-3">
+              <a href="{% url 'password_reset' %}" class="text-decoration-none small">
+                <i class="bi bi-key me-1"></i>{% trans "Forgot your password?" %}
+              </a>
+            </div>
+          </div>
+          <div class="card-footer bg-light text-center py-3">
+            <span class="text-muted small">{% trans "New citizen?" %}</span>
+            <a href="{% url 'register' %}" class="fw-semibold ms-1 text-decoration-none">
+              {% trans "Register here" %} →
+            </a>
+          </div>
+        </div>
+
+        <!-- Role hint -->
+        <div class="text-center mt-4 text-muted small">
+          <i class="bi bi-info-circle me-1"></i>
+          {% trans "Department officials and admins use the same login form." %}
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

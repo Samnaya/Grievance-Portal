@@ -1,0 +1,445 @@
+{% extends 'base.html' %}
+{% load i18n %}
+ 
+{% block title %}{% trans "File a Complaint" %}{% endblock %}
+ 
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  #map-preview { height: 220px; border-radius: 10px; border: 2px solid #dee2e6; }
+  .voice-btn { width: 56px; height: 56px; border-radius: 50%; border: none;
+               font-size: 1.4rem; transition: all .2s; }
+  .voice-btn.idle     { background: #e9ecef; color: #495057; }
+  .voice-btn.listening{ background: #dc3545; color: #fff; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(220,53,69,.4)} 50%{box-shadow:0 0 0 10px rgba(220,53,69,0)} }
+  .ai-hint { background: #fff3cd; border-left: 4px solid #ffc107; border-radius:4px; padding:.6rem 1rem; font-size:.85rem; }
+  .lang-btn { border-radius: 20px; font-size:.8rem; padding:.25rem .7rem; }
+  .lang-btn.active { background: #000080; color: #fff; border-color: #000080; }
+</style>
+{% endblock %}
+ 
+{% block content %}
+<div class="page-header">
+  <div class="container">
+    <h2><i class="bi bi-plus-circle me-2"></i>{% trans "File a New Complaint" %}</h2>
+    <div class="subtitle">{% trans "Fill in all details. Your complaint is auto-routed to the correct department." %}</div>
+  </div>
+</div>
+ 
+<div class="container pb-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-9">
+ 
+      <div class="alert alert-info d-flex gap-2 align-items-start shadow-sm mb-4">
+        <i class="bi bi-lightning-charge-fill fs-5 mt-1 flex-shrink-0"></i>
+        <span>{% trans "Your complaint will be <strong>automatically routed</strong> to the correct department. You can also <strong>speak your complaint</strong> instead of typing, and <strong>pin your exact location</strong> on the map." %}</span>
+      </div>
+ 
+      <form method="post" enctype="multipart/form-data" id="complaintForm">
+        {% csrf_token %}
+        <!-- Hidden GPS fields -->
+        <input type="hidden" name="gps_latitude"  id="gps_latitude">
+        <input type="hidden" name="gps_longitude" id="gps_longitude">
+        <input type="hidden" name="gps_accuracy"  id="gps_accuracy">
+        <input type="hidden" name="voice_language" id="voice_language_field" value="en-IN">
+ 
+        <!-- ══ CARD 1: Basic Info ══════════════════════════════ -->
+        <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+          <div class="card-header py-3" style="background:linear-gradient(135deg,#138808,#27ae60);">
+            <h6 class="text-white mb-0"><i class="bi bi-info-circle me-2"></i>{% trans "Basic Information" %}</h6>
+          </div>
+          <div class="card-body p-4">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label">{{ form.location.label }}</label>
+                {{ form.location }}
+                {% if form.location.errors %}<div class="text-danger small">{{ form.location.errors }}</div>{% endif %}
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">{{ form.category.label }}</label>
+                {{ form.category }}
+                {% if form.category.errors %}<div class="text-danger small">{{ form.category.errors }}</div>{% endif %}
+              </div>
+              <div class="col-12">
+                <label class="form-label">{{ form.title.label }}</label>
+                {{ form.title }}
+                {% if form.title.errors %}<div class="text-danger small">{{ form.title.errors }}</div>{% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+ 
+        <!-- ══ CARD 2: Voice + Description ══════════════════════ -->
+        <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+          <div class="card-header py-3" style="background:linear-gradient(135deg,#000080,#1a237e);">
+            <h6 class="text-white mb-0"><i class="bi bi-mic me-2"></i>{% trans "Description" %} <span class="opacity-75 fw-normal small">— {% trans "type or speak" %}</span></h6>
+          </div>
+          <div class="card-body p-4">
+ 
+            <!-- Voice input controls -->
+            <div class="d-flex align-items-center gap-3 mb-3 p-3 rounded" style="background:#f8f9fa;">
+              <button type="button" class="voice-btn idle" id="voiceBtn" title="{% trans 'Tap to speak' %}">🎙️</button>
+              <div class="flex-grow-1">
+                <div class="fw-semibold small mb-1">{% trans "Speak your complaint" %}</div>
+                <div class="d-flex gap-1 flex-wrap">
+                  <button type="button" class="btn btn-outline-secondary lang-btn active" data-lang="en-IN" onclick="setLang(this,'en-IN')">English</button>
+                  <button type="button" class="btn btn-outline-secondary lang-btn"          data-lang="hi-IN" onclick="setLang(this,'hi-IN')">हिन्दी</button>
+                  <button type="button" class="btn btn-outline-secondary lang-btn"          data-lang="ml-IN" onclick="setLang(this,'ml-IN')">മലയാളം</button>
+                </div>
+              </div>
+              <div id="voiceStatus" class="small text-muted"></div>
+            </div>
+ 
+            <label class="form-label">{{ form.description.label }}</label>
+            {{ form.description }}
+            {% if form.description.errors %}<div class="text-danger small">{{ form.description.errors }}</div>{% endif %}
+            <div class="form-text mt-1"><i class="bi bi-info-circle me-1"></i>{% trans "Voice transcript will appear above. You can edit it before submitting." %}</div>
+ 
+            <!-- Audio preview (shown after recording) -->
+            <div id="audioPreview" class="mt-3 d-none">
+              <div class="d-flex align-items-center gap-2 p-2 rounded border">
+                <i class="bi bi-file-earmark-music text-primary fs-5"></i>
+                <audio id="audioPlayback" controls class="flex-grow-1" style="height:32px;"></audio>
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="clearRecording()">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+              <input type="hidden" name="has_voice" id="has_voice" value="0">
+            </div>
+ 
+          </div>
+        </div>
+ 
+        <!-- ══ CARD 3: Evidence Photo + AI notice ════════════════ -->
+        <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+          <div class="card-header py-3" style="background:linear-gradient(135deg,#FF6600,#ff8c42);">
+            <h6 class="text-white mb-0"><i class="bi bi-camera me-2"></i>{% trans "Evidence Photo" %}</h6>
+          </div>
+          <div class="card-body p-4">
+            <div class="ai-hint mb-3">
+              <i class="bi bi-robot me-1"></i>
+              <strong>{% trans "AI Verification" %}</strong> — {% trans "After you submit, our AI will automatically analyse your photo to confirm it shows a real civic issue. Unrelated images will be flagged for review." %}
+            </div>
+            <label class="form-label">{{ form.evidence.label }}</label>
+            {{ form.evidence }}
+            <div class="form-text mt-1"><i class="bi bi-info-circle me-1"></i>{% trans "JPG or PNG, max 5 MB. Clear photos of the issue get resolved faster." %}</div>
+            {% if form.evidence.errors %}<div class="text-danger small mt-1">{{ form.evidence.errors }}</div>{% endif %}
+ 
+            <!-- Image preview -->
+            <div id="imgPreviewBox" class="mt-3 d-none">
+              <img id="imgPreview" src="" class="img-fluid rounded shadow-sm" style="max-height:200px;" alt="Preview">
+            </div>
+          </div>
+        </div>
+ 
+        <!-- ══ CARD 4: GPS Location ═══════════════════════════════ -->
+        <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;overflow:hidden;">
+          <div class="card-header py-3" style="background:linear-gradient(135deg,#c62828,#e53935);">
+            <h6 class="text-white mb-0"><i class="bi bi-geo-alt me-2"></i>{% trans "Pin Exact Location" %} <span class="opacity-75 fw-normal small">— {% trans "optional but recommended" %}</span></h6>
+          </div>
+          <div class="card-body p-4">
+            <div class="d-flex gap-2 mb-3 flex-wrap">
+              <button type="button" class="btn btn-danger" id="gpsBtn" onclick="getGPS()">
+                <i class="bi bi-crosshair me-1"></i>{% trans "Use My Current Location" %}
+              </button>
+              <button type="button" class="btn btn-outline-secondary" id="clearGpsBtn" onclick="clearGPS()" style="display:none;">
+                <i class="bi bi-x-circle me-1"></i>{% trans "Clear Location" %}
+              </button>
+            </div>
+ 
+            <div id="gpsStatus" class="small text-muted mb-2"></div>
+ 
+            <!-- Map preview (hidden until GPS captured) -->
+            <div id="mapContainer" class="d-none">
+              <div id="map-preview"></div>
+              <div id="gpsInfo" class="small text-muted mt-2"></div>
+            </div>
+ 
+            <div class="form-text"><i class="bi bi-shield-check me-1"></i>{% trans "Your GPS coordinates help officials locate the exact problem spot. They are stored securely." %}</div>
+          </div>
+        </div>
+ 
+        <!-- Submit -->
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-success px-5 fw-bold"
+                  data-bs-toggle="modal" data-bs-target="#confirmModal">
+            <i class="bi bi-send me-2"></i>{% trans "Submit Complaint" %}
+          </button>
+          <a href="{% url 'citizen_dashboard' %}" class="btn btn-outline-secondary px-4">{% trans "Cancel" %}</a>
+        </div>
+ 
+      </form>
+    </div>
+  </div>
+</div>
+ 
+<!-- Confirm Modal -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header" style="background:linear-gradient(135deg,#138808,#27ae60);">
+        <h5 class="modal-title text-white"><i class="bi bi-shield-check me-2"></i>{% trans "Confirm Submission" %}</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p>{% trans "Please confirm the information you have provided is <strong>accurate and truthful</strong>." %}</p>
+        <p class="text-muted small mb-0">{% trans "Filing a false complaint is a punishable offence under applicable laws." %}</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{% trans "Go Back" %}</button>
+        <button type="submit" form="complaintForm" class="btn btn-success fw-bold">
+          <i class="bi bi-check-circle me-1"></i>{% trans "Yes, Submit" %}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+ 
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ══════════════════════════════════════════════
+// GPS LOCATION
+// ══════════════════════════════════════════════
+let map = null, marker = null;
+ 
+function getGPS() {
+  const btn = document.getElementById('gpsBtn');
+  const status = document.getElementById('gpsStatus');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>{% trans "Detecting location…" %}';
+  status.textContent = '';
+ 
+  if (!navigator.geolocation) {
+    status.textContent = '{% trans "Geolocation is not supported by your browser." %}';
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-crosshair me-1"></i>{% trans "Use My Current Location" %}';
+    return;
+  }
+ 
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      const acc = Math.round(pos.coords.accuracy);
+ 
+      document.getElementById('gps_latitude').value  = lat;
+      document.getElementById('gps_longitude').value = lng;
+      document.getElementById('gps_accuracy').value  = acc;
+ 
+      // Show map
+      const mc = document.getElementById('mapContainer');
+      mc.classList.remove('d-none');
+ 
+      if (!map) {
+        map = L.map('map-preview').setView([lat, lng], 16);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+      } else {
+        map.setView([lat, lng], 16);
+      }
+ 
+      if (marker) map.removeLayer(marker);
+      marker = L.marker([lat, lng]).addTo(map)
+        .bindPopup('📍 {% trans "Your complaint location" %}').openPopup();
+ 
+      document.getElementById('gpsInfo').innerHTML =
+        `<i class="bi bi-geo-alt-fill text-danger me-1"></i>
+         Lat: <strong>${lat.toFixed(6)}</strong>,
+         Lng: <strong>${lng.toFixed(6)}</strong> —
+         Accuracy: ±${acc}m`;
+ 
+      btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>{% trans "Location Captured" %}';
+      btn.classList.replace('btn-danger', 'btn-success');
+      document.getElementById('clearGpsBtn').style.display = '';
+      status.textContent = '';
+    },
+    function(err) {
+      const msgs = {
+        1: '{% trans "Location access denied. Please allow location in browser settings." %}',
+        2: '{% trans "Location unavailable. Try again or skip this step." %}',
+        3: '{% trans "Location request timed out. Try again." %}',
+      };
+      status.textContent = msgs[err.code] || '{% trans "Could not get location." %}';
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-crosshair me-1"></i>{% trans "Use My Current Location" %}';
+    },
+    { timeout: 15000, enableHighAccuracy: true }
+  );
+}
+ 
+function clearGPS() {
+  document.getElementById('gps_latitude').value  = '';
+  document.getElementById('gps_longitude').value = '';
+  document.getElementById('gps_accuracy').value  = '';
+  document.getElementById('mapContainer').classList.add('d-none');
+  document.getElementById('gpsInfo').textContent = '';
+  const btn = document.getElementById('gpsBtn');
+  btn.disabled = false;
+  btn.innerHTML = '<i class="bi bi-crosshair me-1"></i>{% trans "Use My Current Location" %}';
+  btn.classList.replace('btn-success', 'btn-danger');
+  document.getElementById('clearGpsBtn').style.display = 'none';
+}
+ 
+// ══════════════════════════════════════════════
+// VOICE INPUT  (Web Speech API)
+// ══════════════════════════════════════════════
+let recognition  = null;
+let currentLang  = 'en-IN';
+let mediaRecorder = null;
+let audioChunks  = [];
+let isListening  = false;   // BUG FIX 1: track state manually, not via classList
+ 
+function setLang(el, lang) {
+  currentLang = lang;
+  document.getElementById('voice_language_field').value = lang;
+  document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+ 
+// BUG FIX 2: wait for DOM before grabbing elements
+document.addEventListener('DOMContentLoaded', function() {
+ 
+  const voiceBtn    = document.getElementById('voiceBtn');
+  const voiceStatus = document.getElementById('voiceStatus');
+  // BUG FIX 3: correct ID — Django renders textarea id as 'id_description'
+  const descField   = document.getElementById('id_description');
+ 
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+ 
+  if (!SpeechRecognition) {
+    voiceBtn.disabled = true;
+    voiceBtn.title    = 'Voice input requires Chrome or Edge browser.';
+    voiceStatus.textContent = '⚠️ Voice not supported. Please use Chrome or Edge.';
+    return;
+  }
+ 
+  recognition = new SpeechRecognition();
+  recognition.continuous     = true;
+  recognition.interimResults = true;
+  // BUG FIX 4: set language at creation time so it's always set
+  recognition.lang = currentLang;
+ 
+  recognition.onstart = () => {
+    isListening = true;
+    voiceBtn.className   = 'voice-btn listening';
+    voiceBtn.textContent = '⏹️';
+    voiceStatus.innerHTML = '<span class="text-danger">● Recording…</span>';
+  };
+ 
+  recognition.onresult = (event) => {
+    let interim = '', final = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (event.results[i].isFinal) final += event.results[i][0].transcript + ' ';
+      else interim += event.results[i][0].transcript;
+    }
+    if (final && descField) {
+      descField.value += final;
+      // Trigger input event so any listeners update
+      descField.dispatchEvent(new Event('input'));
+    }
+    voiceStatus.textContent = interim ? '…' + interim : '● Recording…';
+  };
+ 
+  recognition.onerror = (e) => {
+    isListening = false;
+    voiceBtn.className   = 'voice-btn idle';
+    voiceBtn.textContent = '🎙️';
+    const errMsgs = {
+      'not-allowed':  '❌ Microphone access denied. Click the camera icon in the address bar to allow.',
+      'no-speech':    '⚠️ No speech detected. Try again.',
+      'network':      '⚠️ Network error. Check your connection.',
+      'aborted':      '',
+    };
+    voiceStatus.textContent = errMsgs[e.error] || ('⚠️ Error: ' + e.error);
+  };
+ 
+  recognition.onend = () => {
+    isListening = false;
+    voiceBtn.className   = 'voice-btn idle';
+    voiceBtn.textContent = '🎙️';
+    if (voiceStatus.textContent.startsWith('●') || voiceStatus.textContent.startsWith('…')) {
+      voiceStatus.textContent = '✅ Done. Tap mic to speak again.';
+    }
+  };
+ 
+  voiceBtn.addEventListener('click', () => {
+    if (isListening) {
+      recognition.stop();
+    } else {
+      // Always set language just before starting
+      recognition.lang = currentLang;
+      try {
+        recognition.start();
+        startAudioRecording();
+      } catch(e) {
+        // Already started — stop and restart
+        recognition.stop();
+        setTimeout(() => {
+          recognition.lang = currentLang;
+          recognition.start();
+        }, 300);
+      }
+    }
+  });
+ 
+});  // end DOMContentLoaded
+ 
+async function startAudioRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks  = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      const url  = URL.createObjectURL(blob);
+      const playback = document.getElementById('audioPlayback');
+      if (playback) playback.src = url;
+      const preview = document.getElementById('audioPreview');
+      if (preview) preview.classList.remove('d-none');
+      const hasVoice = document.getElementById('has_voice');
+      if (hasVoice) hasVoice.value = '1';
+      stream.getTracks().forEach(t => t.stop());
+    };
+    mediaRecorder.start();
+ 
+    // Stop audio when speech recognition ends
+    if (recognition) {
+      recognition.addEventListener('end', () => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          mediaRecorder.stop();
+        }
+      }, { once: true });
+    }
+  } catch (e) {
+    // Mic permission denied for audio recording — voice transcript still works
+    console.warn('Audio recording unavailable:', e.message);
+  }
+}
+ 
+function clearRecording() {
+  const preview  = document.getElementById('audioPreview');
+  const hasVoice = document.getElementById('has_voice');
+  if (preview)  preview.classList.add('d-none');
+  if (hasVoice) hasVoice.value = '0';
+  audioChunks = [];
+}
+ 
+// ══════════════════════════════════════════════
+// IMAGE PREVIEW
+// ══════════════════════════════════════════════
+document.querySelector('input[type="file"]').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('imgPreview').src = ev.target.result;
+    document.getElementById('imgPreviewBox').classList.remove('d-none');
+  };
+  reader.readAsDataURL(file);
+});
+</script>
+{% endblock %}
